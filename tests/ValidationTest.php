@@ -4,6 +4,7 @@ namespace Barryvdh\Form\Tests;
 use Barryvdh\Form\Extension\Validation\ValidationListener;
 use Barryvdh\Form\Facade\FormFactory;
 use Barryvdh\Form\Tests\Types\ParentFormType;
+use Barryvdh\Form\Tests\Types\ProfileFormType;
 use Barryvdh\Form\Tests\Types\UserFormType;
 use Illuminate\Foundation\Application;
 use Symfony\Component\Form\Extension\Core\Type\SubmitType;
@@ -268,6 +269,98 @@ class ValidationTest extends TestCase
         $this->assertFalse($form->isValid());
         $this->assertCount(0, $form->get('children')->getErrors());
         $this->assertCount(1, $form->get('children')->get('0')->get('email')->getErrors());
+    }
+
+    public function testValidNestedForm()
+    {
+        /** @var \Symfony\Component\Form\Form $form */
+        $form = FormFactory::create(ProfileFormType::class, []);
+
+        $request = $this->createPostRequest([
+            'profile_form' => [
+                'name' => 'Barry',
+                'contact' => [
+                    'email' => 'barry@example.com',
+                    'address' => [
+                        'street' => 'Main street',
+                    ],
+                ],
+                'gender' => 'm',
+            ]
+        ]);
+
+        $form->handleRequest($request);
+
+        $this->assertTrue($form->isSubmitted());
+        $this->assertTrue($form->isValid());
+    }
+
+    public function testInvalidNestedForm()
+    {
+        /** @var \Symfony\Component\Form\Form $form */
+        $form = FormFactory::create(ProfileFormType::class, []);
+
+        $request = $this->createPostRequest([
+            'profile_form' => [
+                'name' => 'Barry',
+                'contact' => [
+                    'email' => 'barry',
+                    'address' => [
+                        'street' => '',
+                    ],
+                ],
+            ]
+        ]);
+
+        $form->handleRequest($request);
+
+        $this->assertTrue($form->isSubmitted());
+        $this->assertFalse($form->isValid());
+
+        $contact = $form->get('contact');
+        $this->assertCount(0, $form->getErrors());
+        $this->assertCount(0, $contact->getErrors());
+        $this->assertCount(1, $contact->get('email')->getErrors());
+        $this->assertCount(1, $contact->get('address')->get('street')->getErrors());
+        $this->assertCount(0, $contact->get('address')->get('city')->getErrors());
+    }
+
+    public function testFindNestedRules()
+    {
+        /** @var \Symfony\Component\Form\Form $form */
+        $form = FormFactory::create(ProfileFormType::class, []);
+
+        $validator = $this->app->make(TestValidationListener::class);
+        $rules = $validator->publicFindRules($form);
+
+        $this->assertSame([
+            'name' => [
+                'required',
+                'string',
+            ],
+            'contact' => [
+                'nullable',
+            ],
+            'contact.email' => [
+                'email',
+                'nullable',
+                'string',
+            ],
+            'contact.address' => [
+                'nullable',
+            ],
+            'contact.address.street' => [
+                'required',
+                'string',
+            ],
+            'contact.address.city' => [
+                'nullable',
+                'string',
+            ],
+            'gender' => [
+                'nullable',
+            ],
+        ], $rules);
     }
 
     private function createPostRequest($data)

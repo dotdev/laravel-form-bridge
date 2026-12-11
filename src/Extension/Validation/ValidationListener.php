@@ -1,6 +1,7 @@
 <?php namespace Barryvdh\Form\Extension\Validation;
 
 use Symfony\Component\EventDispatcher\EventSubscriberInterface;
+use Symfony\Component\Form\Extension\Core\DataMapper\DataMapper;
 use Symfony\Component\Form\Extension\Core\Type\CollectionType;
 use Symfony\Component\Form\Extension\Core\Type\EmailType;
 use Symfony\Component\Form\Extension\Core\Type\IntegerType;
@@ -71,7 +72,10 @@ class ValidationListener implements EventSubscriberInterface
     }
 
     /**
-     * Recursively find all rules.
+     * Recursively find all rules, keyed by the dotted path from the root.
+     *
+     * Descends into collections (as `name.*`) and into nested forms whose
+     * children are keys of the submitted data (see isNested()).
      *
      * @param FormInterface $parent
      * @param array $rules
@@ -84,13 +88,13 @@ class ValidationListener implements EventSubscriberInterface
             $name = $form->getName();
             $innerType = $form->getConfig()->getType()->getInnerType();
 
-            if ($config->hasOption('rules')) {
-                if ($parentName !== null) {
-                    $name = $parentName . '.' . $name;
-                } elseif (! $parent->isRoot()) {
-                    $name = $parent->getName() . '.' . $name;
-                }
+            if ($parentName !== null) {
+                $name = $parentName . '.' . $name;
+            } elseif (! $parent->isRoot()) {
+                $name = $parent->getName() . '.' . $name;
+            }
 
+            if ($config->hasOption('rules')) {
                 $rules[$name] = $this->addTypeRules($innerType, $config->getOption('rules'));
             }
 
@@ -104,12 +108,33 @@ class ValidationListener implements EventSubscriberInterface
                         $rules[$name . '.*'] = $this->addTypeRules($innerType, $config->getOption('rules'));
                     }
 
-                    $rules = $this->findRules($children[0], $rules, $name . '.*');
+                    if ($this->isNested($children[0])) {
+                        $rules = $this->findRules($children[0], $rules, $name . '.*');
+                    }
                 }
+            } elseif ($this->isNested($form)) {
+                $rules = $this->findRules($form, $rules, $name);
             }
         }
 
         return $rules;
+    }
+
+    /**
+     * Whether the children of the form are keys of its submitted data.
+     *
+     * True for a compound form with the default data mapper. Forms with their
+     * own mapper (an expanded ChoiceType maps its radios or checkboxes to one
+     * value) build children that are not in the submitted data.
+     *
+     * @param FormInterface $form
+     * @return bool
+     */
+    protected function isNested(FormInterface $form)
+    {
+        $config = $form->getConfig();
+
+        return $config->getCompound() && $config->getDataMapper() instanceof DataMapper;
     }
 
     /**
