@@ -243,6 +243,33 @@ class ValidationTest extends TestCase
         ], $rules);
     }
 
+    public function testCollectionItemErrorOnItemField()
+    {
+        /** @var \Symfony\Component\Form\Form $form */
+        $form = FormFactory::create(ParentFormType::class, []);
+
+        $request = $this->createPostRequest([
+            'parent_form' => [
+                'name' => 'Barry',
+                'children' => [
+                    [
+                        'name' => 'Foo',
+                        'email' => 'foo',
+                    ],
+                ],
+                'emails' => [
+                    'foo@example.com',
+                ],
+            ]
+        ]);
+
+        $form->handleRequest($request);
+
+        $this->assertFalse($form->isValid());
+        $this->assertCount(0, $form->get('children')->getErrors());
+        $this->assertCount(1, $form->get('children')->get('0')->get('email')->getErrors());
+    }
+
     private function createPostRequest($data)
     {
         return new Request([], $data, [], [], [], [

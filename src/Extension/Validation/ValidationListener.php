@@ -121,10 +121,8 @@ class ValidationListener implements EventSubscriberInterface
      */
     protected function getByDotted(FormInterface $form, $name)
     {
-        $parts = explode('.', $name);
-
-        while ($name = array_shift($parts)) {
-            $form = $form->get($name);
+        foreach (explode('.', $name) as $part) {
+            $form = $form->get($part);
         }
 
         return $form;
